@@ -1,6 +1,6 @@
 {
 	"name": "next-style",
-	"version": "2.3.0",
+	"version": "2.4.0",
 	"description": "Zero-Runtime CSS-in-JS for Next.js + Turbopack",
 	"type": "module",
 	"repository": {
@@ -21,6 +21,16 @@
 			"types": "./dist/postcss-plugin/index.d.ts",
 			"import": "./dist/postcss-plugin/index.js",
 			"require": "./dist/postcss-plugin/index.cjs"
+		},
+		"./loader": {
+			"types": "./dist/loader/index.d.ts",
+			"import": "./dist/loader/index.js",
+			"require": "./dist/loader/index.cjs"
+		},
+		"./next": {
+			"types": "./dist/next/index.d.ts",
+			"import": "./dist/next/index.js",
+			"require": "./dist/next/index.cjs"
 		}
 	},
 	"publishConfig": {

@@ -60,7 +60,17 @@ export default {
 @import 'next-style';
 ```
 
-4. **Use in your components:**
+4. **Enable build-time JS stripping in `next.config.ts` (recommended for 0-byte runtime):**
+```ts
+import type { NextConfig } from 'next'
+import { withNextStyle } from 'next-style/next'
+
+const nextConfig: NextConfig = {}
+
+export default withNextStyle(nextConfig)
+```
+
+5. **Use in your components:**
 ```tsx
 import { css } from 'next-style'
 
@@ -227,7 +237,23 @@ export default {
 
 The PostCSS plugin replaces this import with all compiled styles at build time. Add it before any other rules.
 
-### 3. Use in your components
+### 3. Configure `next.config.ts` (Recommended)
+
+Wrap your Next.js config with `withNextStyle` to replace static `css({...})` calls with `'next-{hash}'` string literals and strip `global({...})` + unused imports at compile time (both Turbopack and Webpack):
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+import { withNextStyle } from 'next-style/next'
+
+const nextConfig: NextConfig = {}
+
+export default withNextStyle(nextConfig)
+```
+
+> **Optional:** Set `withNextStyle(nextConfig, { strict: true })` to fail the build if a `css()` or `global()` call uses dynamic values, or `{ legacyTurbo: true }` on Next.js `< 15.3`.
+
+### 4. Use in your components
 
 ```tsx
 // app/page.tsx
@@ -384,6 +410,16 @@ const el = css(base)
 | `CSSProperties` | CSS properties only, no at-rules or pseudos           |
 
 ## Advanced
+
+### `withNextStyle(nextConfig, options?)` (`next-style/next`)
+
+Wraps your `next.config.ts` / `next.config.mjs` to register `next-style/loader` for both Turbopack and Webpack. Static `css({...})` calls are replaced with `'next-{hash}'` string literals, static `global({...})` calls are removed, and unused `next-style` imports are stripped at compile time.
+
+| Option        | Type      | Default | Description                                                                    |
+| ------------- | --------- | ------- | ------------------------------------------------------------------------------ |
+| `strict`      | `boolean` | `false` | Fail the build on dynamic `css()`/`global()` calls instead of runtime fallback |
+| `cacheFile`   | `string`  | auto    | Override the CSS cache file path used in development                           |
+| `legacyTurbo` | `boolean` | `false` | Use `experimental.turbo.rules` for Next.js `< 15.3`                            |
 
 ### `createTransformer`
 
@@ -771,18 +807,18 @@ Older browsers are supported through standard CSS features used. All advanced CS
 
 ### Architecture Overview
 
-1. **Build Time (Development & Production)**
-   - In dev, `css()` and `global()` calls batch-write compiled CSS via `queueMicrotask` to `node_modules/.cache/next-style/styles.css`
-   - For cold/production builds (and dev refresh), the PostCSS plugin scans your source files using the TypeScript AST parser without executing code
-   - Each unique static style object is hashed and assigned a deterministic class name (e.g., `next-abc123`)
+1. **JS/TS Compile-Time Stripping (`withNextStyle` / `next-style/loader`)**
+   - When configured in `next.config.ts`, `next-style/loader` parses modules importing `'next-style'` via TypeScript AST
+   - Static `css({...})` calls are replaced inline with `'next-{hash}'` string literals, `global({...})` calls are stripped, and unused `next-style` imports are removed (preserving `import type` and dynamic fallbacks)
+   - In development, edits to styles also refresh `node_modules/.cache/next-style/styles.css` when CSS output changes so HMR updates immediately
 
-2. **PostCSS Processing**
-   - The PostCSS plugin reads the cache file
-   - Replaces `@import "next-style"` in your `globals.css` with the collected CSS
-   - Minifies CSS in production using `cssnano`
+2. **Build Time CSS Extraction (`next-style/plugin`)**
+   - The PostCSS plugin scans your source files using the TypeScript AST parser without executing application code
+   - Each unique static style object is hashed with a deterministic 64-bit hash and assigned the exact same class name (e.g., `next-1a2b3c4d`)
+   - Replaces `@import "next-style"` in your `globals.css` with the collected CSS and minifies it in production using `cssnano`
 
 3. **Runtime (Production)**
-   - Zero JavaScript overhead — styles are already in the static CSS file
+   - **0 bytes** of `next-style` runtime or style objects shipped when using `withNextStyle`
    - No style injection, no hydration cost, no runtime recalculation
 
 ### Deduplication

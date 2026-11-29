@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { StyleCollector } from '../src/compiler'
+import { StyleCollector, computeStyleClassName } from '../src/compiler'
 import { generateClassHash } from '../src/utils'
 
 describe('compiler', () => {
@@ -219,15 +219,17 @@ describe('compiler', () => {
 		expect(motionIdx).toBeGreaterThan(max600Idx)
 	})
 
-	it('should assign distinct class names when two different styles collide on 32-bit hash', () => {
+	it('should assign distinct class names for Aa and BB with 64-bit hash and match computeStyleClassName', () => {
 		const s1 = { color: 'Aa' }
 		const s2 = { color: 'BB' }
-		expect(generateClassHash(s1)).toBe(generateClassHash(s2))
+		expect(generateClassHash(s1)).not.toBe(generateClassHash(s2))
 
 		const collector = new StyleCollector()
 		const c1 = collector.addStyle(s1)
 		const c2 = collector.addStyle(s2)
 		expect(c1).not.toBe(c2)
+		expect(c1).toBe(computeStyleClassName(s1))
+		expect(c2).toBe(computeStyleClassName(s2))
 		expect(collector.addStyle(s1)).toBe(c1)
 		expect(collector.addStyle(s2)).toBe(c2)
 

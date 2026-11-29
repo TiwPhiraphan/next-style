@@ -1,10 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { isPlainObject } from '../ast'
 import { BREAKPOINTS, addPxIfNeeded, camelToKebab, canonicalizeObject, generateClassHash } from '../utils'
-
-function isPlainObject(v: unknown): v is Record<string, any> {
-	return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
-}
 
 function deepMergeObjects(target: Record<string, any>, source: Record<string, any>): Record<string, any> {
 	const result: Record<string, any> = { ...target }
@@ -18,7 +15,7 @@ function deepMergeObjects(target: Record<string, any>, source: Record<string, an
 	return result
 }
 
-function normaliseStyleKeys(obj: Record<string, any>): Record<string, any> {
+export function normaliseStyleKeys(obj: Record<string, any>): Record<string, any> {
 	if (!isPlainObject(obj)) return {}
 	const out: Record<string, any> = {}
 	for (const [k, v] of Object.entries(obj)) {
@@ -31,6 +28,18 @@ function normaliseStyleKeys(obj: Record<string, any>): Record<string, any> {
 		}
 	}
 	return out
+}
+
+/**
+ * Computes the deterministic class name for a style object without mutating any collector.
+ * Guarantees identical output to `StyleCollector.addStyle` for non-colliding 64-bit hashes.
+ */
+export function computeStyleClassName(styleObj: any): string {
+	if (!isPlainObject(styleObj)) {
+		return 'next-0'
+	}
+	const normalised = normaliseStyleKeys(styleObj)
+	return `next-${generateClassHash(normalised)}`
 }
 
 function resolveSelector(parentSelector: string, childKey: string): string {

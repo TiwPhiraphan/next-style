@@ -102,8 +102,8 @@ export function canonicalizeObject(obj: any): any {
 }
 
 /**
- * Generates a short, stable hash string from a style object or string.
- * Used to produce unique class name suffixes (e.g. `"next-1x2y3z"`).
+ * Generates a short, stable 64-bit hash string from a style object or string.
+ * Used to produce unique class name suffixes (e.g. `"next-1x2y3z4a5b6c"`).
  *
  * Keys are canonicalized before hashing to ensure identical style objects
  * with different key orders always produce the exact same hash.
@@ -116,13 +116,17 @@ export function generateClassHash(styles: any): string {
 		return '0'
 	}
 	const str = typeof styles === 'string' ? styles : JSON.stringify(canonicalizeObject(styles))
-	let hash = 0
+	let h1 = 0x811c9dc5
+	let h2 = 0x9e3779b9
 	for (let i = 0; i < str.length; i++) {
-		const char = str.charCodeAt(i)
-		hash = (hash << 5) - hash + char
-		hash = hash & hash
+		h1 ^= str.charCodeAt(i)
+		h1 = Math.imul(h1, 0x01000193) >>> 0
+		h2 ^= str.charCodeAt(str.length - 1 - i)
+		h2 = Math.imul(h2, 0x85ebca6b) >>> 0
 	}
-	return Math.abs(hash).toString(36)
+	h2 = Math.imul(h2 ^ str.length, 0xc2b2ae35) >>> 0
+	const combined = (BigInt(h1) << 32n) | BigInt(h2)
+	return combined.toString(36)
 }
 
 /**
