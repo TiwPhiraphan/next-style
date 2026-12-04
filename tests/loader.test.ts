@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import ts from 'typescript'
 import { computeStyleClassName } from '../src/compiler'
 import nextStyleLoader, { type LoaderContext } from '../src/loader'
 import { withNextStyle } from '../src/next'
@@ -132,5 +133,86 @@ describe('withNextStyle', () => {
 			loaders: ['next-style/loader'],
 			as: '*.tsx'
 		})
+	})
+
+	it('should handle null webpack, turbopack, and experimental values at runtime', () => {
+		const config = withNextStyle({
+			webpack: null,
+			turbopack: null
+		})
+		const wp = config.webpack?.({ module: { rules: [] } }, {})
+		expect(wp.module.rules.length).toBe(1)
+		expect(config.turbopack?.rules?.['*.tsx']).toBeDefined()
+
+		const legacyConfig = withNextStyle(
+			{
+				experimental: null,
+				webpack: null
+			},
+			{ legacyTurbo: true }
+		)
+		expect(legacyConfig.experimental?.turbo?.rules?.['*.tsx']).toBeDefined()
+	})
+
+	it('should accept Next.js NextConfig type (with nullable webpack) in TypeScript strict mode', () => {
+		const nextEntryPath = path.resolve(import.meta.dir, '../src/next/index').replace(/\\/g, '/')
+		const virtualFilePath = path.resolve(import.meta.dir, '__virtual_next_config_check__.ts').replace(/\\/g, '/')
+		const sourceCode = `
+import { withNextStyle } from '${nextEntryPath}'
+
+interface WebpackConfigContext {
+	dev: boolean
+	isServer: boolean
+}
+type NextJsWebpackConfig = (config: any, context: WebpackConfigContext) => any
+interface TurbopackOptions {
+	rules?: Record<string, { loaders: string[]; as?: string }>
+	resolveAlias?: Record<string, string>
+}
+interface ExperimentalConfig {
+	turbo?: {
+		rules?: Record<string, any>
+	}
+}
+interface NextConfig {
+	webpack?: NextJsWebpackConfig | null
+	turbopack?: TurbopackOptions
+	experimental?: ExperimentalConfig
+	[key: string]: any
+}
+
+const nextConfig: NextConfig = {}
+export const wrapped: NextConfig = withNextStyle(nextConfig)
+export const withInlineWebpack = withNextStyle({
+	webpack(cfg) {
+		return cfg
+	}
+})
+`
+		const compilerOptions: ts.CompilerOptions = {
+			strict: true,
+			exactOptionalPropertyTypes: true,
+			target: ts.ScriptTarget.ES2020,
+			module: ts.ModuleKind.ESNext,
+			moduleResolution: ts.ModuleResolutionKind.Bundler,
+			skipLibCheck: true,
+			noEmit: true
+		}
+		const host = ts.createCompilerHost(compilerOptions)
+		const origGetSourceFile = host.getSourceFile.bind(host)
+		const origFileExists = host.fileExists.bind(host)
+		host.fileExists = f => f.replace(/\\/g, '/') === virtualFilePath || origFileExists(f)
+		host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNew) => {
+			if (fileName.replace(/\\/g, '/') === virtualFilePath) {
+				return ts.createSourceFile(fileName, sourceCode, languageVersion)
+			}
+			return origGetSourceFile(fileName, languageVersion, onError, shouldCreateNew)
+		}
+
+		const program = ts.createProgram([virtualFilePath], compilerOptions, host)
+		const sf = program.getSourceFile(virtualFilePath)
+		expect(sf).toBeDefined()
+		const diagnostics = program.getSemanticDiagnostics(sf)
+		expect(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([])
 	})
 })

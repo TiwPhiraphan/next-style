@@ -16,18 +16,27 @@ export interface WithNextStyleOptions {
 }
 
 export interface NextConfigLike {
-	turbopack?: {
-		rules?: Record<string, any>
-		[key: string]: any
-	}
-	experimental?: {
-		turbo?: {
-			rules?: Record<string, any>
-			[key: string]: any
-		}
-		[key: string]: any
-	}
-	webpack?: (config: any, context: any) => any
+	turbopack?:
+		| {
+				rules?: Record<string, any> | undefined
+				[key: string]: any
+		  }
+		| null
+		| undefined
+	experimental?:
+		| {
+				turbo?:
+					| {
+							rules?: Record<string, any> | undefined
+							[key: string]: any
+					  }
+					| null
+					| undefined
+				[key: string]: any
+		  }
+		| null
+		| undefined
+	webpack?: ((config: any, context: any) => any) | null | undefined
 	[key: string]: any
 }
 
