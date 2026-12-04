@@ -5,6 +5,7 @@ import path from 'node:path'
 import postcss from 'postcss'
 import { createTransformer, StyleCollector } from '../src/compiler'
 import nextStylePlugin, { scanFile } from '../src/postcss-plugin'
+import { transformSource } from '../src/transform'
 
 describe('postcss-plugin', () => {
 	it('should support @import "next-style" in CSS', async () => {
@@ -169,6 +170,70 @@ export const cardClass = css({
 				process.env.NODE_ENV = prevNodeEnv
 			}
 		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true })
+		}
+	})
+
+	it('rescan project files in production even when a stale dev cache file exists', async () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-style-prod-rescan-'))
+		const prevNodeEnv = process.env.NODE_ENV
+		try {
+			fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true })
+			fs.mkdirSync(path.join(tmpDir, 'app'), { recursive: true })
+			fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'fixture-prod' }))
+
+			const buttonPath = path.join(tmpDir, 'src', 'Button.tsx')
+			const globalsCssPath = path.join(tmpDir, 'app', 'globals.css')
+			fs.writeFileSync(globalsCssPath, '@import "next-style";\n')
+
+			fs.writeFileSync(
+				buttonPath,
+				`import { css } from 'next-style'
+const btn = css({
+  padding: '8px 16px',
+  borderRadius: '6px',
+  backgroundColor: '#7F77DD',
+  cursor: 'pointer',
+  transition: 'background-color 0.2s',
+  ':hover': { backgroundColor: '#534AB7' },
+  ':active': { transform: 'scale(0.98)' },
+  '@md': { padding: '10px 20px' }
+})
+export default function Button() { return <button className={btn}>Click me</button> }`
+			)
+
+			process.env.NODE_ENV = 'development'
+			const devResult = await postcss([nextStylePlugin()]).process('@import "next-style";\n', {
+				from: globalsCssPath
+			})
+			expect(devResult.css).toContain('next-2jt0afrpbmysg')
+
+			const updatedSource = `import { css } from 'next-style'
+const btn = css({
+  padding: '8px 16px',
+  borderRadius: '6px',
+  backgroundColor: '#7F77DD',
+  cursor: 'pointer',
+  transition: 'background-color 0.2s',
+  ':hover': { backgroundColor: '#ff0000' },
+  ':active': { transform: 'scale(1.98)' },
+  '@md': { padding: '10px 20px' }
+})
+export default function Button() { return <button className={btn}>Click me</button> }`
+			fs.writeFileSync(buttonPath, updatedSource)
+
+			process.env.NODE_ENV = 'production'
+			const transformed = transformSource(updatedSource, buttonPath)
+			expect(transformed.code).toContain("'next-17stg6yupfjt9'")
+
+			const prodResult = await postcss([nextStylePlugin()]).process('@import "next-style";\n', {
+				from: globalsCssPath
+			})
+			expect(prodResult.css).toContain('.next-17stg6yupfjt9')
+			expect(prodResult.css).not.toContain('.next-2jt0afrpbmysg')
+			expect(prodResult.css).toContain('scale(1.98)')
+		} finally {
+			process.env.NODE_ENV = prevNodeEnv
 			fs.rmSync(tmpDir, { recursive: true, force: true })
 		}
 	})

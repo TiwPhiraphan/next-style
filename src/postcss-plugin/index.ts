@@ -132,25 +132,22 @@ function nextStylePlugin(opts: PluginOptions = {}) {
 				file: cacheFile,
 				parent: result.opts.from ?? ''
 			})
-			let cssContent = ''
+			let cssContent = scanProjectStyles(projectRoot)
 			try {
-				cssContent = fs.readFileSync(cacheFile, 'utf-8')
-			} catch (err) {
-				const isNotFound = (err as NodeJS.ErrnoException).code === 'ENOENT'
-				if (!isNotFound) {
-					console.warn('[next-style] Failed to read cache file:', err)
+				let existing = ''
+				try {
+					existing = fs.readFileSync(cacheFile, 'utf-8')
+				} catch (err) {
+					const isNotFound = (err as NodeJS.ErrnoException).code === 'ENOENT'
+					if (!isNotFound) {
+						console.warn('[next-style] Failed to read cache file:', err)
+					}
 				}
-			}
-			if (!cssContent.trim() || process.env.NODE_ENV !== 'production') {
-				const scanned = scanProjectStyles(projectRoot)
-				if (scanned.trim()) {
-					cssContent = scanned
-					try {
-						fs.mkdirSync(path.dirname(cacheFile), { recursive: true })
-						fs.writeFileSync(cacheFile, cssContent, 'utf-8')
-					} catch {}
+				if (existing !== cssContent) {
+					fs.mkdirSync(path.dirname(cacheFile), { recursive: true })
+					fs.writeFileSync(cacheFile, cssContent, 'utf-8')
 				}
-			}
+			} catch {}
 			const isProduction =
 				process.env.NODE_ENV === 'production' || process.env.NEXT_PHASE === 'phase-production-build'
 			if (isProduction && cssContent.trim()) {
